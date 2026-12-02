@@ -3,6 +3,11 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  disable as disableAutostart,
+  enable as enableAutostart,
+  isEnabled as isAutostartEnabled,
+} from "@tauri-apps/plugin-autostart";
 
 type AppSettings = {
   directoryPath: string;
@@ -101,6 +106,7 @@ const overlayDate = requireElement(elements.overlayDate, "#overlay-date");
 const overlayPath = requireElement(elements.overlayPath, "#overlay-path");
 const showPathOnPhotoInput = requireElement(elements.showPathOnPhotoInput, "#show-path-on-photo");
 const showDateOnPhotoInput = requireElement(elements.showDateOnPhotoInput, "#show-date-on-photo");
+const launchAtStartupInput = byId<HTMLInputElement>("launch-at-startup");
 const foregroundNudgeEnabledInput = requireElement(
   elements.foregroundNudgeEnabledInput,
   "#foreground-nudge-enabled",
@@ -658,10 +664,20 @@ function getFormSnapshot(): string {
     nudge: foregroundNudgeEnabledInput.checked,
     pathOnPhoto: showPathOnPhotoInput.checked,
     dateOnPhoto: showDateOnPhotoInput.checked,
+    launchAtStartup: launchAtStartupInput.checked,
   });
 }
 
 let settingsOpenSnapshot = "";
+let launchAtStartupEnabled = false;
+
+async function refreshLaunchAtStartup() {
+  try {
+    launchAtStartupEnabled = await isAutostartEnabled();
+  } catch {
+    launchAtStartupEnabled = false;
+  }
+}
 
 function syncFormFromState() {
   directoryInput.value = state.settings.directoryPath;
@@ -669,6 +685,7 @@ function syncFormFromState() {
   foregroundNudgeEnabledInput.checked = state.settings.foregroundNudgeEnabled;
   showPathOnPhotoInput.checked = state.settings.showPathOnPhoto;
   showDateOnPhotoInput.checked = state.settings.showDateOnPhoto;
+  launchAtStartupInput.checked = launchAtStartupEnabled;
 }
 
 async function initializeApp() {
@@ -727,7 +744,8 @@ browseButton.addEventListener("click", () => {
   });
 });
 
-settingsButton.addEventListener("click", () => {
+settingsButton.addEventListener("click", async () => {
+  await refreshLaunchAtStartup();
   syncFormFromState();
   settingsOpenSnapshot = getFormSnapshot();
   saveButton.disabled = true;
@@ -846,6 +864,14 @@ settingsForm.addEventListener("submit", async (event) => {
     state.settings.showPathOnPhoto = showPathOnPhotoInput.checked;
     state.settings.showDateOnPhoto = showDateOnPhotoInput.checked;
     await persistSettings();
+    if (launchAtStartupInput.checked !== launchAtStartupEnabled) {
+      if (launchAtStartupInput.checked) {
+        await enableAutostart();
+      } else {
+        await disableAutostart();
+      }
+      await refreshLaunchAtStartup();
+    }
     syncImageMaximizedState();
     syncFormFromState();
     settingsOpenSnapshot = getFormSnapshot();
