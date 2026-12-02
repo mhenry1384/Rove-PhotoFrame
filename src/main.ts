@@ -849,7 +849,7 @@ settingsForm.addEventListener("submit", async (event) => {
 window.addEventListener("DOMContentLoaded", () => {
   void getVersion()
     .then((version) => {
-      aboutVersion.textContent = `v${version}`;
+      aboutVersion.textContent = `v${version.split(".")[0]}`;
     })
     .catch(() => {});
   void initializeNativeCoverageListener();

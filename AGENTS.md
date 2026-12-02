@@ -4,8 +4,7 @@ Read and follow the shared rules in [../../dotfiles/AGENTS.md](../../dotfiles/AG
 
 ## Versioning
 
-- Version scheme: bump the patch version by `0.0.1`, not the single-integer scheme.
-- Besides the usual Tauri version files, keep the version label displayed in `index.html` in sync.
+- Besides the usual Tauri version files, keep the two `vN` version labels in `index.html` in sync.
 
 ## Release builds
 
