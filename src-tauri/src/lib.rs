@@ -29,6 +29,7 @@ const HEIC_MAX_DIM: u32 = 2048;
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const WINDOW_STATE_FILE_NAME: &str = "window-state.json";
 const FAVORITES_FILE_NAME: &str = "favorites.json";
+const COPIED_FAVORITES_FILE_NAME: &str = "copied-favorites.json";
 const WINDOW_COVERAGE_EVENT_NAME: &str = "photoframe://window-coverage";
 const DEFAULT_INTERVAL_SECONDS: u32 = 60;
 
@@ -53,6 +54,8 @@ struct AppSettings {
     show_path_on_photo: bool,
     #[serde(default = "default_true")]
     show_date_on_photo: bool,
+    #[serde(default)]
+    favorites_destination: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,6 +82,7 @@ impl Default for AppSettings {
             image_maximized: false,
             show_path_on_photo: true,
             show_date_on_photo: true,
+            favorites_destination: String::new(),
         }
     }
 }
@@ -640,8 +644,8 @@ fn set_favorite(app: AppHandle, image_path: String, favorite: bool) -> Result<bo
 #[serde(rename_all = "camelCase")]
 struct ExportFavoritesResult {
     copied: usize,
+    skipped: usize,
     failed: Vec<String>,
-    remaining: Vec<String>,
 }
 
 // Picks a file name in `directory` that doesn't already exist, appending " (n)" if needed.
@@ -667,8 +671,11 @@ fn unique_destination(directory: &Path, file_name: &std::ffi::OsStr) -> PathBuf 
         .expect("an unused file name always exists")
 }
 
-// Copies every favorite into the destination folder and un-favorites the ones that
-// were copied. Favorites that fail to copy stay favorited so nothing is lost.
+// Copies every favorite that has never been copied before into the destination folder.
+// copied-favorites.json in the config dir remembers every photo ever copied (by its
+// source path), so each photo is copied only once, whichever folder it went to.
+// Favorites are kept. A photo that fails to copy isn't recorded, so the next copy
+// tries it again.
 #[tauri::command]
 async fn export_favorites(
     app: AppHandle,
@@ -683,12 +690,25 @@ async fn export_favorites(
             return Err("The destination folder does not exist.".to_string());
         }
 
-        let favorites = read_favorites(&app)?;
-        let mut copied = 0;
-        let mut failed = Vec::new();
-        let mut remaining = Vec::new();
+        let copied_path = app_file_path(&app, COPIED_FAVORITES_FILE_NAME)?;
+        let mut copied_list: Vec<String> = if copied_path.exists() {
+            read_json_file(&copied_path)?
+        } else {
+            Vec::new()
+        };
+        let already_copied: std::collections::HashSet<String> =
+            copied_list.iter().cloned().collect();
 
-        for favorite in favorites {
+        let mut copied = 0;
+        let mut skipped = 0;
+        let mut failed = Vec::new();
+
+        for favorite in read_favorites(&app)? {
+            if already_copied.contains(&favorite) {
+                skipped += 1;
+                continue;
+            }
+
             let source = PathBuf::from(&favorite);
             let result = match source.file_name() {
                 Some(file_name) if source.is_file() => {
@@ -701,19 +721,21 @@ async fn export_favorites(
             };
 
             match result {
-                Ok(()) => copied += 1,
-                Err(message) => {
-                    failed.push(message);
-                    remaining.push(favorite);
+                Ok(()) => {
+                    copied += 1;
+                    copied_list.push(favorite);
+                    // Record each copy right away so an interrupted run never
+                    // copies the same photo twice.
+                    write_json_file(&copied_path, &copied_list)?;
                 }
+                Err(message) => failed.push(message),
             }
         }
 
-        write_favorites(&app, &remaining)?;
         Ok(ExportFavoritesResult {
             copied,
+            skipped,
             failed,
-            remaining,
         })
     })
     .await

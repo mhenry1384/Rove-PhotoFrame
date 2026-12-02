@@ -67,8 +67,10 @@ pnpm tauri build
 
 | File | Location | Contents |
 |---|---|---|
-| `settings.json` | Platform app-config dir | Directory, interval, nudge settings, overlay preferences |
+| `settings.json` | Platform app-config dir | Directory, interval, nudge settings, overlay preferences, favorites copy folder |
 | `window-state.json` | Platform app-config dir | Window position and size |
+| `favorites.json` | Platform app-config dir | Starred photos |
+| `copied-favorites.json` | Platform app-config dir | Every favorite ever copied out, so **Favorites → Copy** never copies it twice |
 | Converted HEIC/HEIF JPEGs | `%TEMP%\photoframe_<pid>\` | Cached JPEG conversions, cleared on app close |
 
 ## Built with

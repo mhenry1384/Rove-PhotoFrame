@@ -11,6 +11,7 @@ type AppSettings = {
   imageMaximized: boolean;
   showPathOnPhoto: boolean;
   showDateOnPhoto: boolean;
+  favoritesDestination: string;
 };
 
 type AppState = {
@@ -40,6 +41,7 @@ const state: AppState = {
     imageMaximized: false,
     showPathOnPhoto: true,
     showDateOnPhoto: true,
+    favoritesDestination: "",
   },
   shuffledOrder: [],
   shufflePosition: -1,
@@ -319,8 +321,8 @@ function syncFavoritesDialog() {
 
 type ExportFavoritesResult = {
   copied: number;
+  skipped: number;
   failed: string[];
-  remaining: string[];
 };
 
 async function exportFavorites() {
@@ -330,18 +332,25 @@ async function exportFavorites() {
 
   try {
     const result = await invoke<ExportFavoritesResult>("export_favorites", { destinationDir });
-    state.favorites = new Set(result.remaining);
-    syncFavoriteButton();
     syncFavoritesDialog();
 
-    const copiedText = `Copied ${result.copied} ${result.copied === 1 ? "photo" : "photos"}.`;
+    if (state.settings.favoritesDestination !== destinationDir) {
+      state.settings.favoritesDestination = destinationDir;
+      await persistSettings();
+    }
+
+    const photos = (n: number) => `${n} ${n === 1 ? "photo" : "photos"}`;
+    let text = `Copied ${photos(result.copied)}.`;
+    if (result.skipped > 0) {
+      text += ` Skipped ${photos(result.skipped)} already copied before.`;
+    }
     if (result.failed.length > 0) {
       setFavoritesStatus(
-        `${copiedText} ${result.failed.length} could not be copied and are still favorited: ${result.failed.join("; ")}`,
+        `${text} ${result.failed.length} could not be copied and will be tried again next time: ${result.failed.join("; ")}`,
         true,
       );
     } else {
-      setFavoritesStatus(copiedText);
+      setFavoritesStatus(text);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -742,6 +751,9 @@ favoriteButton.addEventListener("click", () => {
 });
 
 favoritesButton.addEventListener("click", () => {
+  if (!favoritesDestinationInput.value.trim()) {
+    favoritesDestinationInput.value = state.settings.favoritesDestination;
+  }
   setFavoritesStatus("");
   syncFavoritesDialog();
   favoritesDialog.showModal();
